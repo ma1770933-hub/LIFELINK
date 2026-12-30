@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LifeLink</title>
+<style>
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f5f8fa;color:#14232f}
+header{background:#b81d2c;color:#fff;padding:24px 20px}h1{margin:0}
+main{max-width:600px;margin:auto;padding:16px}
+form{background:#fff;border-top:4px solid #b81d2c;padding:16px;margin-bottom:20px}
+input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:6px 0;border:1px solid #c9d5dd;border-radius:6px}
+button{background:#b81d2c;color:#fff;border:0;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>LifeLink</h1><p>Practice project. Use made-up details only. Real emergency: call 108.</p></header>
+<main>
+<form id="reg"><h2>Register a donor</h2>
+<label>Name<input name="name" maxlength="40" required></label>
+<label>Blood group<select name="blood"></select></label>
+<label>Area<select name="area"></select></label>
+<label>Sex<select name="gap"><option value="90">Male</option><option value="120">Female</option></select></label>
+<label>Last donation (empty if never)<input type="date" name="last_date"></label>
+<button>Register donor</button><p id="msg"></p></form>
+<form id="find"><h2>Find donors</h2>
+<label>Patient blood group<select name="blood"></select></label>
+<label>Area<select name="area"></select></label>
+<button>Find donors</button><ul id="out"></ul></form>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const URL_ = 'https://ibrkwdoiseikyczlpaay.supabase.co';
+const KEY = 'sb_publishable_jHwmu264Up5BAKcgEdt8Gg_2dXBm55c';
+const G=['O-','O+','A-','A+','B-','B+','AB-','AB+'];
+const AREAS=['Annamalai Nagar','Chidambaram','Bhuvanagiri','Cuddalore'];
+document.querySelectorAll('[name=blood]').forEach(s=>G.forEach(g=>s.add(new Option(g))));
+document.querySelectorAll('[name=area]').forEach(s=>AREAS.forEach(a=>s.add(new Option(a))));
+const db = supabase.createClient(URL_, KEY);
+const ok=(d,p)=>{const abo=x=>x.slice(0,-1).replace('O','');return [...abo(d)].every(c=>abo(p).includes(c))&&(d.endsWith('-')||p.endsWith('+'))};
+reg.onsubmit=async e=>{e.preventDefault();const row=Object.fromEntries(new FormData(reg));row.gap=+row.gap;row.last_date=row.last_date||null;
+  const {error}=await db.from('donors').insert(row);
+  msg.textContent=error?'Not saved: '+error.message:'Donor registered.';if(!error)reg.reset()};
+find.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(find));
+  const {data,error}=await db.rpc('find_donors',{groups:G.filter(g=>ok(g,f.blood)),place:f.area});
+  out.textContent='';
+  const lines=error?['Search failed: '+error.message]:data.length?data.map(d=>`${d.name}, ${d.blood}, ${d.area}`):['No matching donor found.'];
+  lines.forEach(t=>{const li=document.createElement('li');li.textContent=t;out.append(li)})};
+</script>
+</body>
+</html>
