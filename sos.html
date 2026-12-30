@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LifeLink SOS</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+body{margin:0;font:16px/1.6 system-ui,sans-serif;background:#f5f8fa;color:#14232f}
+header{background:#b81d2c;color:#fff;padding:16px}header a{color:#fff}
+main{max-width:600px;margin:auto;padding:12px}
+section{background:#fff;border-top:4px solid #b81d2c;padding:14px;margin-bottom:16px}
+input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:5px 0;border:1px solid #c9d5dd;border-radius:6px}
+button{background:#b81d2c;color:#fff;border:0;font-weight:700}
+#map{height:280px}
+</style>
+</head>
+<body>
+<header><h1>LifeLink SOS</h1><a href="index.html">← Donor பதிவு</a><br>Practice project. உண்மையான அவசரத்துக்கு 108.</header>
+<main>
+<section><h2>🏥 Hospital SOS</h2>
+<select id="blood"></select><select id="town"></select>
+<input id="units" type="number" min="1" max="5" value="1">
+<button id="send">🚨 SOS அனுப்பு</button>
+<p id="status"></p><ul id="coming"></ul><div id="map"></div></section>
+<section><h2>🩸 Donor alert</h2>
+<input id="phone" type="tel" placeholder="நீங்கள் பதிவு செய்த phone எண்">
+<button id="watch">Alert-ஐ on செய்</button>
+<p id="dmsg"></p><div id="alerts"></div></section>
+<section><h2>🏦 Blood bank stock (மாதிரி)</h2><ul id="banks"></ul></section>
+<section><h2>🚑 Ambulance (மாதிரி)</h2><ul id="amb"></ul></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://ibrkwdoiseikyczlpaay.supabase.co','sb_publishable_jHwmu264Up5BAKcgEdt8Gg_2dXBm55c');
+const $=id=>document.getElementById(id);
+const TOWNS={'Chidambaram':[11.399,79.693],'Annamalai Nagar':[11.392,79.715],'Bhuvanagiri':[11.447,79.648],'Cuddalore':[11.748,79.771]};
+['O-','O+','A-','A+','B-','B+','AB-','AB+'].forEach(g=>$('blood').add(new Option(g)));
+Object.keys(TOWNS).forEach(t=>$('town').add(new Option(t)));
+const here=()=>new Promise(r=>navigator.geolocation.getCurrentPosition(
+  p=>r([p.coords.latitude,p.coords.longitude]),()=>r(null),{timeout:8000}));
+const li=(box,text)=>{const e=document.createElement('li');e.textContent=text;$(box).append(e);return e};
+const km=(a,b)=>L.latLng(a).distanceTo(b)/1000;
+const map=L.map('map').setView(TOWNS.Chidambaram,12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const marks=L.layerGroup().addTo(map);
+let sos=null;
+try{sos=JSON.parse(localStorage.getItem('sos'))}catch(e){}
+
+$('send').onclick=async()=>{
+  $('status').textContent='அனுப்புகிறது...';
+  const pos=await here()||TOWNS[$('town').value];
+  const {data,error}=await db.rpc('create_sos',{p_blood:$('blood').value,p_town:$('town').value,
+    p_units:+$('units').value,p_lat:pos[0],p_lng:pos[1]});
+  if(error){$('status').textContent='Error: '+error.message;return}
+  sos={id:data[0].id,secret:data[0].secret,pos,at:Date.now()};
+  try{localStorage.setItem('sos',JSON.stringify(sos))}catch(e){}
+  refresh()};
+
+async function refresh(){
+  if(!sos)return;
+  const mins=(Date.now()-sos.at)/60000;
+  if(mins>60){$('status').textContent='SOS காலாவதியானது';sos=null;return}
+  const {data,error}=await db.rpc('sos_status',{p_request:sos.id,p_secret:sos.secret});
+  if(error){$('status').textContent='Error: '+error.message;return}
+  $('status').textContent=`⏱ ${Math.ceil(60-mins)} நிமிடம் | radius ${mins>3?10:5} km | ${data.length} donor வருகிறார்`;
+  $('coming').textContent='';marks.clearLayers();
+  L.circleMarker(sos.pos,{color:'#b81d2c'}).bindTooltip('Hospital').addTo(marks);
+  data.forEach(d=>{
+    let extra='';
+    if(d.lat!==null){const k=km(sos.pos,[d.lat,d.lng]);
+      extra=` | ${k.toFixed(1)} km | ETA ~${Math.ceil(k*2)} min`;
+      L.circleMarker([d.lat,d.lng]).bindTooltip('Donor').addTo(marks)}
+    const e=li('coming',d.name+extra+' ');
+    const a=document.createElement('a');a.href='tel:'+d.phone;a.textContent='📞 '+d.phone;e.append(a)})}
+
+let myPhone='',seen=new Set(),mine=new Set(),lastPos=null;
+$('watch').onclick=()=>{myPhone=$('phone').value.trim();
+  $('dmsg').textContent='Alert on. இந்த page-ஐத் திறந்தே வையுங்கள்.';poll()};
+
+async function poll(){
+  if(!myPhone)return;
+  const {data,error}=await db.rpc('donor_alerts',{p_phone:myPhone});
+  if(error){$('dmsg').textContent='Error: '+error.message;return}
+  $('alerts').textContent='';
+  data.forEach(s=>{
+    if(!seen.has(s.id)){seen.add(s.id);navigator.vibrate&&navigator.vibrate([500,200,500])}
+    const b=document.createElement('button');
+    b.textContent=mine.has(s.id)?'✓ நீங்கள் வருகிறீர்கள்':`🚨 ${s.blood}, ${s.town}: நான் வருகிறேன்`;
+    b.onclick=async()=>{
+      lastPos=await here();
+      const r=await db.rpc('accept_sos',{p_request:s.id,p_phone:myPhone,p_lat:lastPos&&lastPos[0],p_lng:lastPos&&lastPos[1]});
+      if(r.data){mine.add(s.id);$('dmsg').textContent='நன்றி! உங்கள் phone எண் hospital-க்குத் தெரியும்.'}
+      else $('dmsg').textContent='ஏற்க முடியவில்லை';
+      poll()};
+    $('alerts').append(b);
+    if(mine.has(s.id)){const a=document.createElement('a');
+      a.href=`https://maps.google.com/?q=${s.lat},${s.lng}`;a.textContent='📍 Hospital-க்கு வழி';$('alerts').append(a)}})}
+
+async function track(){
+  if(!mine.size)return;
+  const p=await here();if(!p)return;
+  for(const id of mine)await db.rpc('accept_sos',{p_request:id,p_phone:myPhone,p_lat:p[0],p_lng:p[1]})}
+
+(async()=>{
+  const b=await db.from('banks').select();(b.data||[]).forEach(x=>li('banks',`${x.name}, ${x.town}: ${x.blood} = ${x.units} units`));
+  const a=await db.from('ambulances').select();(a.data||[]).forEach(x=>{const e=li('amb',`${x.name}, ${x.town} `);
+    const l=document.createElement('a');l.href='tel:'+x.phone;l.textContent='📞 அழை';e.append(l)})})();
+setInterval(()=>{refresh();poll()},5000);setInterval(track,15000);refresh();
+</script>
+</body>
+</html>
