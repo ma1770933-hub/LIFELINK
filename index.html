@@ -1,50 +1,70 @@
-<!doctype html>
-<html lang="en">
+<<!doctype html>
+<html lang="ta">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LifeLink</title>
 <style>
-body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f5f8fa;color:#14232f}
-header{background:#b81d2c;color:#fff;padding:24px 20px}h1{margin:0}
-main{max-width:600px;margin:auto;padding:16px}
+body{margin:0;font:16px/1.6 system-ui,sans-serif;background:#f5f8fa;color:#14232f}
+header{background:#b81d2c;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0}img.hero{width:100%;max-height:360px;object-fit:cover;display:block}
+main{max-width:600px;margin:auto;padding:16px}.hi{text-align:center}
 form{background:#fff;border-top:4px solid #b81d2c;padding:16px;margin-bottom:20px}
 input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:6px 0;border:1px solid #c9d5dd;border-radius:6px}
 button{background:#b81d2c;color:#fff;border:0;font-weight:700}
+input[type=checkbox]{width:auto}li{margin:12px 0}
 </style>
 </head>
 <body>
-<header><h1>LifeLink</h1><p>Practice project. Use made-up details only. Real emergency: call 108.</p></header>
+<header><h1>LifeLink</h1><svg width="44" height="56" viewBox="0 0 44 56"><path d="M22 2C22 2 4 26 4 36a18 18 0 0 0 36 0C40 26 22 2 22 2z" fill="#fff"/><path d="M13 37q9 10 18 0" fill="none" stroke="#b81d2c" stroke-width="3"/><circle cx="16" cy="30" r="2.5" fill="#b81d2c"/><circle cx="28" cy="30" r="2.5" fill="#b81d2c"/></svg></header>
+<img class="hero" src="donate.jpg" alt="ரத்த தானம்" onerror="this.remove()">
 <main>
-<form id="reg"><h2>Register a donor</h2>
-<label>Name<input name="name" maxlength="40" required></label>
-<label>Blood group<select name="blood"></select></label>
-<label>Area<select name="area"></select></label>
-<label>Sex<select name="gap"><option value="90">Male</option><option value="120">Female</option></select></label>
-<label>Last donation (empty if never)<input type="date" name="last_date"></label>
-<button>Register donor</button><p id="msg"></p></form>
-<form id="find"><h2>Find donors</h2>
-<label>Patient blood group<select name="blood"></select></label>
-<label>Area<select name="area"></select></label>
-<button>Find donors</button><ul id="out"></ul></form>
+<div class="hi"><h2>LifeLink உங்களை வரவேற்கிறது 🩸</h2><p>ரத்த தானம் செய்வோம், உயிர் காப்போம்.<br>தானத்துக்குப் பின் பழங்கள் 🍎🍌 வழங்கப்படும்.</p><p><b>Practice project: கற்பனை விவரங்கள் மட்டும். அவசரத்துக்கு 108.</b></p></div>
+<form id="reg"><h2>Donor பதிவு</h2>
+<input name="name" placeholder="பெயர்" maxlength="40" required>
+<select name="town"></select>
+<select name="blood"></select>
+<input name="phone" type="tel" placeholder="Phone (10 இலக்கம்)" pattern="[0-9]{10}" required>
+<select name="gender"><option value="Male">Male (ஆண்)</option><option value="Female">Female (பெண்)</option></select>
+<input name="age" type="number" min="18" max="65" placeholder="வயது" required>
+<label>கடைசியாக தானம் செய்த தேதி (இல்லையெனில் காலி)<input type="date" name="last_date"></label>
+<button type="button" id="loc">📍 என் location-ஐப் பகிர்</button>
+<label><input type="checkbox" required> என் phone, location பிறருக்குத் தெரிய சம்மதம்</label>
+<button>பதிவு செய்</button><p id="msg"></p></form>
+<form id="searchForm"><h2>Donor தேடல்</h2>
+<label>நோயாளியின் blood group<select name="blood"></select></label>
+<label>ஊர்<select name="town"></select></label>
+<button>தேடு</button><p id="count"></p><ul id="out"></ul></form>
+<p class="hi">Created by LifeLink Brothers</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-const URL_ = 'https://ibrkwdoiseikyczlpaay.supabase.co';
-const KEY = 'sb_publishable_jHwmu264Up5BAKcgEdt8Gg_2dXBm55c';
+const db=supabase.createClient('https://ibrkwdoiseikyczlpaay.supabase.co','sb_publishable_jHwmu264Up5BAKcgEdt8Gg_2dXBm55c');
 const G=['O-','O+','A-','A+','B-','B+','AB-','AB+'];
-const AREAS=['Annamalai Nagar','Chidambaram','Bhuvanagiri','Cuddalore'];
+const TOWNS=['Chidambaram','Annamalai Nagar','Bhuvanagiri','Cuddalore'];
+const $=id=>document.getElementById(id);
 document.querySelectorAll('[name=blood]').forEach(s=>G.forEach(g=>s.add(new Option(g))));
-document.querySelectorAll('[name=area]').forEach(s=>AREAS.forEach(a=>s.add(new Option(a))));
-const db = supabase.createClient(URL_, KEY);
+document.querySelectorAll('[name=town]').forEach(s=>TOWNS.forEach(t=>s.add(new Option(t))));
+let pos={lat:null,lng:null};
+$('loc').onclick=()=>navigator.geolocation.getCurrentPosition(
+  p=>{pos={lat:p.coords.latitude,lng:p.coords.longitude};$('loc').textContent='📍 Location சேர்ந்தது ✓'},
+  ()=>{$('loc').textContent='Location கிடைக்கவில்லை. மீண்டும் தொடுங்கள்'});
+$('reg').onsubmit=async e=>{e.preventDefault();
+  const row={...Object.fromEntries(new FormData($('reg'))),...pos};
+  row.age=+row.age;row.last_date=row.last_date||null;
+  const {error}=await db.from('donors2').insert(row);
+  $('msg').textContent=error?'Not saved: '+error.message:'பதிவு வெற்றி ✓';
+  if(!error){$('reg').reset();pos={lat:null,lng:null};$('loc').textContent='📍 என் location-ஐப் பகிர்'}};
 const ok=(d,p)=>{const abo=x=>x.slice(0,-1).replace('O','');return [...abo(d)].every(c=>abo(p).includes(c))&&(d.endsWith('-')||p.endsWith('+'))};
-reg.onsubmit=async e=>{e.preventDefault();const row=Object.fromEntries(new FormData(reg));row.gap=+row.gap;row.last_date=row.last_date||null;
-  const {error}=await db.from('donors').insert(row);
-  msg.textContent=error?'Not saved: '+error.message:'Donor registered.';if(!error)reg.reset()};
-find.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(find));
-  const {data,error}=await db.rpc('find_donors',{groups:G.filter(g=>ok(g,f.blood)),place:f.area});
-  out.textContent='';
-  const lines=error?['Search failed: '+error.message]:data.length?data.map(d=>`${d.name}, ${d.blood}, ${d.area}`):['No matching donor found.'];
-  lines.forEach(t=>{const li=document.createElement('li');li.textContent=t;out.append(li)})};
+$('searchForm').onsubmit=async e=>{e.preventDefault();
+  const f=Object.fromEntries(new FormData($('searchForm')));
+  $('out').textContent='';$('count').textContent='தேடுகிறது...';
+  const {data,error}=await db.rpc('find_donors2',{groups:G.filter(g=>ok(g,f.blood)),place:f.town});
+  if(error){$('count').textContent='Search failed: '+error.message;return}
+  $('count').textContent=data.length?data.length+' donor(s) கிடைத்தனர்':'பொருத்தமான donor இல்லை';
+  data.forEach(d=>{const li=document.createElement('li');li.append(`${d.name} | ${d.blood} | ${d.town}`,document.createElement('br'));
+    const a=document.createElement('a');a.href='tel:'+d.phone;a.textContent='📞 '+d.phone;li.append(a);
+    if(d.lat!==null){const m=document.createElement('a');m.href=`https://maps.google.com/?q=${d.lat},${d.lng}`;m.textContent=' 📍 Map';li.append(' ',m)}
+    $('out').append(li)})};
 </script>
 </body>
 </html>
